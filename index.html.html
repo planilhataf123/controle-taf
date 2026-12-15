@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- saved from url=(0059)file:///C:/Users/Micro/Downloads/formulario_online_taf.html -->
+<html lang="pt-BR"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle TAF - Cadastro e Resultados</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#111;background:#f3f5f7}
+*{box-sizing:border-box}body{margin:0;padding:18px}
+main{max-width:1180px;margin:auto}
+header{background:#d9e5f8;border:2px solid #111;text-align:center;padding:14px;margin-bottom:16px}
+h1{font-size:22px;margin:0 0 5px}header p{margin:0;font-size:13px}
+.panel{background:white;border:1px solid #c9cdd2;border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:5px}.wide{grid-column:span 2}
+label{font-size:13px;font-weight:bold}
+input,select{width:100%;padding:10px;border:1px solid #999;border-radius:5px;font-size:15px;background:#fff}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+button{border:0;border-radius:5px;padding:11px 16px;font-weight:bold;cursor:pointer}
+.primary{background:#198b3c;color:white}.secondary{background:#e5e7eb;color:#111}.danger{background:#b42318;color:white}
+.result{padding:12px;border-radius:6px;font-weight:bold;margin-top:12px;background:#eee}
+.result.apto{background:#43d05b}.result.inapto{background:#fff200;color:#d00000}
+.note{font-size:12px;color:#555;margin-top:8px;line-height:1.4}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:950px}
+th,td{border:2px solid #111;padding:8px;text-align:center}th{background:#d9e5f8}
+td.apto{background:#43d05b}td.inapto{background:#fff200;color:#d00000}
+.small{font-size:12px;color:#555}
+@media(max-width:750px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-column:span 2}body{padding:9px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>CONTROLE DE RESULTADOS – TAF</h1><p>Cadastro de candidatos • classificação automática • exportação para planilha</p></header>
+<section class="panel">
+<h2>Novo cadastro</h2>
+<form id="form">
+<div class="grid">
+<div class="field"><label for="date">Data</label><input id="date" type="date" required=""></div>
+<div class="field wide"><label for="name">Nome completo</label><input id="name" required="" placeholder="Nome do candidato"></div>
+<div class="field"><label for="sex">Categoria</label><select id="sex" required=""><option value="">Selecione</option><option value="Masculino">Masculino</option><option value="Feminino">Feminino</option></select></div>
+<div class="field"><label for="bar">Flexão na barra fixa (repetições)</label><input id="bar" type="number" min="0" step="1" required=""></div>
+<div class="field"><label for="abd">Abdominal remador (repetições/1 min)</label><input id="abd" type="number" min="0" step="1" required=""></div>
+<div class="field"><label for="ag1">Agilidade – 1ª tentativa (segundos)</label><input id="ag1" type="number" min="0" step="0.01" placeholder="Ex.: 10.31" required=""></div>
+<div class="field"><label for="ag2">Agilidade – 2ª tentativa (segundos)</label><input id="ag2" type="number" min="0" step="0.01" placeholder="Deixe vazio se não houver"></div>
+<div class="field"><label for="run">Corrida 2.400 m (minutos:segundos)</label><input id="run" type="text" inputmode="numeric" placeholder="Ex.: 11:55" pattern="[0-9]{1,2}:[0-5][0-9]" required=""></div>
+</div>
+<div id="preview" class="result">Preencha categoria e resultados para visualizar a classificação.</div>
+<div class="note">Regra aplicada: o sistema considera o menor tempo entre as duas tentativas de agilidade. Para APTO, é necessário atingir o mínimo nos quatro exercícios, conforme a tabela enviada. A corrida deve ser informada como mm:ss.</div>
+<div class="actions"><button class="primary" type="submit">Salvar candidato</button><button class="secondary" type="reset">Limpar formulário</button></div>
+</form>
+</section>
+<section class="panel">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+<h2>Registros cadastrados</h2>
+<div class="actions" style="margin:0"><button class="primary" id="export">Exportar planilha (CSV)</button><button class="danger" id="clear">Apagar todos</button></div>
+</div>
+<p class="small">Os registros ficam salvos neste navegador/dispositivo. Exporte a planilha para guardar ou compartilhar os dados.</p>
+<div class="table-wrap"><table><thead><tr><th>Nº</th><th>DATA</th><th>NOME</th><th>CATEGORIA</th><th>BARRA</th><th>ABD REM</th><th>AGILIDADE 1</th><th>AGILIDADE 2</th><th>MELHOR TEMPO</th><th>CORRIDA 2.400M</th><th>SITUAÇÃO</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fields=['date','name','sex','bar','abd','ag1','ag2','run'];
+let records=[];
+try{records=JSON.parse(localStorage.getItem('taf_records_v1')||'[]')}catch(e){records=[]}
+$('date').value=new Date().toISOString().slice(0,10);
+function timeToSeconds(v){const m=String(v||'').trim().match(/^(\d{1,2}):([0-5]\d)$/);return m?Number(m[1])*60+Number(m[2]):NaN}
+function fmtSec(v){return Number(v).toFixed(2).replace('.',',')+' s'}
+function evaluate(d){
+ const male=d.sex==='Masculino';
+ const limits={bar:male?4:1,abd:male?35:30,agility:male?10.5:11.5,run:male?720:954};
+ const a1=Number(d.ag1),a2=d.ag2===''?Infinity:Number(d.ag2),best=Math.min(a1,a2),run=timeToSeconds(d.run);
+ const checks={bar:Number(d.bar)>=limits.bar,abd:Number(d.abd)>=limits.abd,agility:best<=limits.agility,run:run<=limits.run};
+ return {best,run,checks,status:Object.values(checks).every(Boolean)?'APTO':'INAPTO',limits};
+}
+function getForm(){return Object.fromEntries(fields.map(k=>[k,$(k).value.trim()]));}
+function updatePreview(){
+ const d=getForm();if(!d.sex||!d.bar||!d.abd||!d.ag1||!d.run){$('preview').className='result';$('preview').textContent='Preencha categoria e resultados para visualizar a classificação.';return}
+ if(!Number.isFinite(timeToSeconds(d.run))){$('preview').className='result inapto';$('preview').textContent='Formato da corrida inválido. Use mm:ss, por exemplo 12:04.';return}
+ const e=evaluate(d);$('preview').className='result '+e.status.toLowerCase();
+ $('preview').textContent=`${e.status} • Melhor agilidade: ${fmtSec(e.best)} • Barra: ${e.checks.bar?'OK':'NÃO ATINGIU'} • Abdominal: ${e.checks.abd?'OK':'NÃO ATINGIU'} • Agilidade: ${e.checks.agility?'OK':'NÃO ATINGIU'} • Corrida: ${e.checks.run?'OK':'NÃO ATINGIU'}`;
+}
+fields.forEach(k=>$(k).addEventListener('input',updatePreview));
+function save(){localStorage.setItem('taf_records_v1',JSON.stringify(records));render()}
+function render(){
+ $('rows').innerHTML='';
+ records.forEach((d,i)=>{const e=evaluate(d),tr=document.createElement('tr');
+ const vals=[i+1,d.date.split('-').reverse().join('/'),d.name,d.sex,d.bar,d.abd,d.ag1,d.ag2||'—',fmtSec(e.best),d.run,e.status,'Excluir'];
+ vals.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===10)td.className=e.status.toLowerCase();if(j===11){const b=document.createElement('button');b.textContent='Excluir';b.className='danger';b.onclick=()=>{records.splice(i,1);save()};td.replaceChildren(b)}tr.appendChild(td)});
+ $('rows').appendChild(tr);
+ });
+}
+$('form').addEventListener('submit',ev=>{ev.preventDefault();const d=getForm();if(!Number.isFinite(timeToSeconds(d.run))){alert('Informe a corrida no formato mm:ss, por exemplo 12:04.');return}
+ records.push(d);save();$('form').reset();$('date').value=new Date().toISOString().slice(0,10);updatePreview();
+});
+$('form').addEventListener('reset',()=>setTimeout(updatePreview,0));
+$('export').onclick=()=>{
+ if(!records.length){alert('Ainda não há registros para exportar.');return}
+ const head=['Nº','DATA','NOME','CATEGORIA','BARRA','ABD REM','AGILIDADE 1','AGILIDADE 2','MELHOR AGILIDADE','CORRIDA 2.400M','SITUAÇÃO'];
+ const rows=records.map((d,i)=>{const e=evaluate(d);return [i+1,d.date.split('-').reverse().join('/'),d.name,d.sex,d.bar,d.abd,d.ag1,d.ag2||'',fmtSec(e.best),d.run,e.status]});
+ const csv='\uFEFF'+[head,...rows].map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='resultados_taf.csv';a.click();URL.revokeObjectURL(url);
+};
+$('clear').onclick=()=>{if(confirm('Tem certeza de que deseja apagar todos os registros deste navegador?')){records=[];save()}};
+render();updatePreview();
+</script>
+</body></html>
